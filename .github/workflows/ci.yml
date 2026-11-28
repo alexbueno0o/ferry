@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, types and tests (SQLite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy ferry tests
+      - run: pytest --cov=ferry --cov-report=term-missing
+
+  postgresql:
+    name: PostgreSQL as Ferry's database and as a target
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ferry
+          POSTGRES_PASSWORD: ferry
+          POSTGRES_DB: ferry
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U ferry" --health-interval 2s --health-retries 30
+    env:
+      FERRY_TEST_DATABASE_URL: postgresql+psycopg://ferry:ferry@localhost:5432/ferry
+      FERRY_TEST_TARGETS: postgresql+psycopg://ferry:ferry@localhost:5432/ferry
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest
+
+  mysql:
+    name: MySQL as Ferry's database and as a target
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ferry
+          MYSQL_USER: ferry
+          MYSQL_PASSWORD: ferry
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -h localhost" --health-interval 3s --health-retries 40
+    env:
+      FERRY_TEST_DATABASE_URL: mysql+pymysql://ferry:ferry@127.0.0.1:3306/ferry?charset=utf8mb4
+      FERRY_TEST_TARGETS: mysql+pymysql://ferry:ferry@127.0.0.1:3306/ferry?charset=utf8mb4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest
+
+  sqlserver:
+    name: SQL Server as a target
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Ferry_2026_strong
+        ports: ["1433:1433"]
+    env:
+      FERRY_TEST_TARGETS: mssql+pymssql://sa:Ferry_2026_strong@localhost:1433/ferry
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev,sqlserver]"
+      - name: Create the database
+        run: |
+          python - <<'PY'
+          import time, pymssql
+          for attempt in range(60):
+              try:
+                  conn = pymssql.connect(server="localhost", user="sa", password="Ferry_2026_strong", autocommit=True)
+                  break
+              except pymssql.OperationalError:
+                  time.sleep(2)
+          conn.cursor().execute("IF DB_ID('ferry') IS NULL CREATE DATABASE ferry")
+          PY
+      - run: pytest tests/test_move.py
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: playwright install --with-deps chromium
+      - run: pytest -m e2e
