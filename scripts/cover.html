@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+@font-face { font-family: Plex; src: url("FONTS/plex-sans-600.woff2"); font-weight: 600; }
+@font-face { font-family: Plex; src: url("FONTS/plex-sans-400.woff2"); font-weight: 400; }
+html, body { margin: 0; }
+body { width: 1600px; height: 820px; overflow: hidden; font-family: Plex, sans-serif; color: #fff;
+  background: radial-gradient(120% 90% at 0% 0%, #17375c 0%, #0d1b2c 50%, #050c15 100%); position: relative; }
+svg.lines { position: absolute; inset: 0; }
+svg.lines path { fill: none; stroke: rgb(255 255 255 / 7%); stroke-width: 1.2; stroke-dasharray: 6 10; }
+svg.lines path:nth-child(4n) { stroke: rgb(47 127 216 / 55%); stroke-dasharray: none; }
+.text { position: absolute; left: 80px; top: 150px; width: 600px; }
+.mark { display: flex; align-items: center; gap: 16px; font-size: 44px; font-weight: 600; letter-spacing: -0.02em; }
+h1 { font-size: 41px; line-height: 1.12; letter-spacing: -0.02em; margin: 40px 0 22px; font-weight: 600; }
+p { color: #b7c4d3; font-size: 21px; line-height: 1.5; margin: 0; }
+.tags { margin-top: 34px; display: flex; flex-wrap: wrap; gap: 10px; }
+.tags span { border: 1px solid rgb(255 255 255 / 18%); border-radius: 99px; padding: 6px 14px; font-size: 15px; color: #dbe3ec; }
+.shot { position: absolute; border-radius: 12px; box-shadow: 0 30px 80px rgb(0 0 0 / 55%), 0 0 0 1px rgb(255 255 255 / 10%); }
+.a { width: 880px; left: 720px; top: 60px; }
+.b { width: 560px; left: 640px; top: 470px; }
+.c { width: 540px; left: 1160px; top: 420px; }
+</style></head><body>
+<svg class="lines" viewBox="0 0 1600 820" preserveAspectRatio="none"></svg>
+<div class="text">
+  <div class="mark"><svg width="56" height="56" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2f7fd8"/><path d="M13 8.5h6.5v4.5H13z" fill="#fff" opacity=".8"/><path d="M6 14.5h20l-3.2 6H9.2z" fill="#fff"/><path d="M5.5 25c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 4-1.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".75"/></svg>Ferry</div>
+  <h1>Read it, check it, map it.<br>Then move it, table by table.</h1>
+  <p>Database migrations between engines, Access included, with a health check first and a log you can hand over at the end.</p>
+  <div class="tags"><span>Access</span><span>SQL Server</span><span>PostgreSQL</span><span>MySQL</span><span>SQLite</span></div>
+</div>
+<img class="shot a" src="../docs/img/explorer.png">
+<img class="shot b" src="../docs/img/columns.png">
+<img class="shot c" src="../docs/img/run.png">
+<script>
+  document.querySelector("svg.lines").innerHTML = Array.from({ length: 18 }, (_, i) =>
+    `<path d="M-60 ${60 + i * 46} C 300 ${-20 + i * 44}, 700 ${240 + i * 44}, 1000 ${110 + i * 45} S 1500 ${40 + i * 47}, 1700 ${150 + i * 44}"/>`).join("");
+</script>
+</body></html>
