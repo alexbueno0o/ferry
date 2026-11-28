@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, head %}
+{% block title %}Requirements{% endblock %}
+{% block content %}
+{% call head('view', 'Requirements', 'What this server needs for each engine. Only the engines you use matter; the same check runs on the command line with ferry doctor.') %}{% endcall %}
+<section class="card">
+  <ul class="requirements">
+    {% for r in items %}
+    <li class="{{ 'ok' if r.ok else 'missing' }}">
+      <span class="req-icon">{% if r.ok %}{{ icon('check') }}{% else %}{{ icon('close') }}{% endif %}</span>
+      <div><strong>{{ r.name }}</strong>{% if r.needed_for %}<span class="muted"> · {{ r.needed_for }}</span>{% endif %}<p class="muted">{{ r.detail }}</p>
+        {% if not r.ok and r.fix %}<p class="fix">{{ r.fix }}</p>{% endif %}</div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

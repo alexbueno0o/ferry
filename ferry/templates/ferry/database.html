@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, head %}
+{% block title %}{{ db.name }}{% endblock %}
+{% block content %}
+{% set badge %}<span class="engine engine-{{ db.engine }}">{{ engines[db.engine] }}</span>{% endset %}
+{% call head('view', db.name, 'Explorer · ' ~ (db.file_path or (db.host ~ ' · ' ~ db.database)) ~ (' · captured ' ~ db.captured_at|ago if db.captured_at else ' · not captured yet'), badge) %}
+  {% if can_audit and tables %}<a class="button secondary" href="/ferry/databases/{{ db.id }}/audit">{{ icon('shield') }}Health check</a>{% endif %}
+  {% if can_capture %}<a class="button {{ 'secondary' if tables else 'primary' }}" href="/ferry/databases/{{ db.id }}/capture">{{ icon('download') }}{{ 'Capture again' if tables else 'Capture structure' }}</a>{% endif %}
+  <a class="button ghost" href="/t/fy_databases/{{ db.id }}" title="Connection settings, password and the actions of this database">{{ icon('record') }}Database record</a>
+{% endcall %}
+
+{% if not tables %}
+<div class="empty"><p class="empty-title">Nothing captured yet</p><p>Capture reads the tables, columns, keys, relations and indexes. It only reads: nothing in the database changes.</p></div>
+{% else %}
+<div class="stats">
+  <div class="stat-card"><span>Tables</span><strong>{{ tables|length }}</strong></div>
+  <div class="stat-card"><span>Rows</span><strong>{{ tables|map(attribute='rows')|select('number')|sum|number }}</strong></div>
+  <div class="stat-card"><span>Columns</span><strong>{{ tables|map(attribute='columns')|map('length')|sum }}</strong></div>
+  <div class="stat-card"><span>Relations</span><strong>{{ tables|map(attribute='foreign_keys')|map('length')|sum }}</strong></div>
+  {% if last %}
+  <a class="stat-card link-card" href="/ferry/audits/{{ last.id }}"><span>Last health check</span>
+    <strong>{% for level in ('critical', 'warning', 'info') if last[level] %}<span class="sev sev-{{ level }}" title="{{ {'critical': 'Critical', 'warning': 'Warnings', 'info': 'Notes'}[level] }}">{{ last[level] }}</span> {% else %}<span class="ok-mark">{{ icon('check') }}</span> All clear{% endfor %}</strong>
+    <span class="muted">{{ last.created_at|ago }} · {{ last.scope }}</span></a>
+  {% endif %}
+</div>
+
+{% if diagram %}
+<section class="card">
+  <h2>{{ icon('link') }}Relations<span class="muted small-note">parents on the left, load order from left to right{% if cycles %} · {{ cycles|length }} cycle{{ 's' if cycles|length > 1 }}{% endif %}</span></h2>
+  <div class="diagram-wrap">
+    <svg class="diagram" viewBox="0 0 {{ diagram.width }} {{ diagram.height }}" width="{{ diagram.width }}" height="{{ diagram.height }}" role="img" aria-label="Relations between tables">
+      {% for e in diagram.edges %}<path d="{{ e.path }}" class="edge{{ '' if e.enforced else ' loose' }}"><title>{{ e.label }}{{ '' if e.enforced else ' (not enforced)' }}</title></path>{% endfor %}
+      {% for n in diagram.nodes %}
+      <a href="#t-{{ n.name|replace(' ', '_') }}" class="node{{ ' node-issue' if issues.get(n.name, {}).get('critical') }}">
+        <rect x="{{ n.x }}" y="{{ n.y }}" width="190" height="46" rx="8"/>
+        <text x="{{ n.x + 12 }}" y="{{ n.y + 20 }}" class="node-name">{{ n.name|truncate(22, True, '…') }}</text>
+        <text x="{{ n.x + 12 }}" y="{{ n.y + 36 }}" class="node-meta">{{ n.rows|number if n.rows is not none else '?' }} rows · {{ n.columns }} cols</text>
+      </a>
+      {% endfor %}
+    </svg>
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Tables</h2>
+  <div class="tables-list">
+  {% for t in tables %}
+    {% set found = issues.get(t.name, {}) %}
+    <details class="tbl" id="t-{{ t.name|replace(' ', '_') }}">
+      <summary>
+        <span class="tbl-name">{{ t.name }}</span>
+        <span class="muted num">{{ t.rows|number if t.rows is not none else '?' }} rows</span>
+        <span class="muted">{{ t.columns|length }} columns</span>
+        <span class="muted">{{ t.foreign_keys|length }} relation{{ '' if t.foreign_keys|length == 1 else 's' }}</span>
+        <span class="tbl-flags">
+          {% if not t.primary_key %}<span class="pill pill-pending">No primary key</span>{% endif %}
+          {% if found.get('critical') %}<span class="sev sev-critical" title="Critical findings">{{ found.critical }}</span>{% endif %}
+          {% if found.get('warning') %}<span class="sev sev-warning" title="Warnings">{{ found.warning }}</span>{% endif %}
+        </span>
+      </summary>
+      <table class="data compact">
+        <thead><tr><th>Column</th><th>Type</th><th>Native</th><th>Null</th><th>Keys</th></tr></thead>
+        <tbody>
+          {% for c in t.columns %}
+          <tr><td>{{ c.name }}</td><td><code>{{ c.type }}{% if c.length %}({{ c.length }}){% endif %}</code></td><td class="muted">{{ c.native }}</td>
+            <td>{{ 'yes' if c.nullable else '' }}</td>
+            <td>{% if c.primary_key %}<span class="pill pill-on">PK</span>{% endif %}{% if c.unique %} <span class="pill">Unique</span>{% endif %}
+              {% for fk in t.foreign_keys if c.name in fk.columns %} <span class="pill{{ '' if fk.enforced else ' pill-pending' }}" title="{{ '' if fk.enforced else 'Not enforced' }}">→ {{ fk.parent }}</span>{% endfor %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="tbl-links"><a href="/t/fy_tables/{{ ids[t.name] }}">Open the table record</a> · <a href="/t/fy_columns?f.table_id={{ ids[t.name] }}">Correct column types</a> · <a href="/t/fy_relations?f.table_id={{ ids[t.name] }}">Relations</a></p>
+    </details>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

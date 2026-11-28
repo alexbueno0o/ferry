@@ -1,0 +1,13 @@
+<li class="finding sev-line-{{ item.severity }}{{ ' accepted' if item.accepted }}" id="finding-{{ item.id }}">
+  <span class="sev sev-{{ item.severity }}">{{ item.severity[:1]|upper }}</span>
+  <div>
+    <p>{% if item.column_name %}<code>{{ item.column_name }}</code> {% endif %}{{ item.message }}</p>
+    {% if item.fix %}<p class="fix">{% if item.auto_fix %}<span class="pill pill-on">Ferry handles it</span> {% endif %}{{ item.fix }}</p>{% endif %}
+    {% if item.sample %}<p class="sample">Examples: <code>{{ item.sample }}</code></p>{% endif %}
+  </div>
+  <span class="category">{{ item.category }}</span>
+  {% if can_accept %}
+  <button type="button" class="ghost small" hx-post="/ferry/findings/{{ item.id }}/accept" hx-target="#finding-{{ item.id }}" hx-swap="outerHTML"
+    title="{{ 'Mark as pending again' if item.accepted else 'Reviewed: accept it as it is' }}">{{ 'Undo' if item.accepted else 'Accept' }}</button>
+  {% endif %}
+</li>

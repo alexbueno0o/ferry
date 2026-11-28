@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, csrf, head %}
+{% block title %}Choose a file{% endblock %}
+{% block content %}
+{% call head('action', 'Choose the database file', 'Folders of the server that Ferry may read, set by an administrator with FERRY_BROWSE_ROOTS.') %}
+  <a class="button ghost" href="/t/fy_databases/{{ db.id }}" data-shortcut="back">{{ icon('left') }}Back</a>
+{% endcall %}
+<div class="narrow">
+<section class="card">
+  <p class="path"><code>{{ folder }}</code></p>
+  {% if problem %}<div class="notice notice-error">{{ problem }}</div>{% endif %}
+  <ul class="files">
+    {% if parent %}<li><a href="?database={{ db.id }}&path={{ parent|urlencode }}">{{ icon('chevron') }} ..</a></li>{% endif %}
+    {% for root in roots if root != folder and not parent %}<li><a href="?database={{ db.id }}&path={{ root|urlencode }}">{{ root }}</a></li>{% endfor %}
+    {% for e in entries %}
+    <li>{% if e.folder %}<a href="?database={{ db.id }}&path={{ e.path|urlencode }}" class="folder">{{ e.name }}/</a>
+      {% else %}<form method="post" action="/ferry/files">{{ csrf(web) }}<input type="hidden" name="database" value="{{ db.id }}"><input type="hidden" name="path" value="{{ e.path }}">
+        <button class="link file">{{ e.name }}<span class="muted">{{ (e.size / 1024)|round|int|number }} KB</span></button></form>{% endif %}</li>
+    {% else %}<li class="muted">No folders or database files here.</li>{% endfor %}
+  </ul>
+</section>
+</div>
+{% endblock %}

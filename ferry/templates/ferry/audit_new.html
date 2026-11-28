@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, csrf, head %}
+{% block title %}Health check{% endblock %}
+{% block content %}
+{% call head('action', 'Health check', 'Looks for what breaks migrations in ' ~ db.name ~ ': names, keys, types, circular relations; with the data, empty keys, duplicates, orphans, dates kept as text and text that would be cut.') %}
+  <a class="button ghost" href="/ferry/databases/{{ db.id }}" data-shortcut="back">{{ icon('left') }}Back</a>
+  <button type="submit" form="audit-form" class="primary">{{ icon('shield') }}Run the check</button>
+{% endcall %}
+<div class="narrow">
+<form method="post" class="card" id="audit-form">
+  {{ csrf(web) }}
+  <label class="option"><input type="radio" name="data" value="0"><span><strong>Structure only</strong><span class="muted">Instant. Uses the captured structure, the database is not opened.</span></span></label>
+  <label class="option"><input type="radio" name="data" value="1" checked><span><strong>Structure and data</strong><span class="muted">Reads every table once with a read-only connection. Minutes on large databases.</span></span></label>
+  <div class="field"><label for="target">Where it is going</label>
+    <select id="target" name="target"><option value="">Any engine</option>{% for k, v in engines.items() if k != 'access' %}<option value="{{ k }}" {% if k == 'sqlserver' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+    <p class="help">Some rules depend on the target, like what SQL Server can index.</p></div>
+  <p class="help">Naming convention of this database: <strong>{{ db.naming }}</strong>. Change it in the database record.</p>
+</form>
+</div>
+{% endblock %}

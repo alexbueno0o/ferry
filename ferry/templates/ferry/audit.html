@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, head %}
+{% block title %}Health check{% endblock %}
+{% block content %}
+{% call head('view', db.name if db else 'Health check', 'Health check #' ~ report.id ~ ' · ' ~ report.scope ~ ' · ' ~ report.created_at|display ~ ' · ' ~ report.seconds ~ ' s' ~ (' · ' ~ report.rows|number ~ ' rows profiled' if report.rows else '') ~ (' · ' ~ accepted_count ~ ' accepted' if accepted_count else '')) %}
+  <a class="button secondary" href="/t/fy_findings/export.xlsx?f.audit_id={{ report.id }}" download>{{ icon('download') }}Excel</a>
+  <a class="button ghost" href="/t/fy_findings?f.audit_id={{ report.id }}" title="Every finding as a table, to sort and filter">{{ icon('table') }}As a table</a>
+  {% if db %}<a class="button primary" href="/ferry/databases/{{ db.id }}/audit">Check again</a>{% endif %}
+{% endcall %}
+<div class="severities">
+  {% for s in ['critical', 'warning', 'info'] %}
+  <a class="sev-card sev-card-{{ s }}{{ ' active' if severity == s }}" href="?{{ 'severity=' ~ s if severity != s }}{{ '&category=' ~ category if category }}">
+    <strong>{{ report[s] }}</strong><span>{{ {'critical': 'Critical', 'warning': 'Warnings', 'info': 'Notes'}[s] }}</span></a>
+  {% endfor %}
+</div>
+<form class="toolbar" method="get">
+  {% if severity %}<input type="hidden" name="severity" value="{{ severity }}">{% endif %}
+  <select name="category" data-autosubmit aria-label="Category"><option value="">Every category</option>
+    {% for c in categories %}<option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ c|capitalize }}</option>{% endfor %}</select>
+  <label class="toggle"><input type="checkbox" name="accepted" value="1" data-autosubmit {% if accepted %}checked{% endif %}><span>Show accepted</span></label>
+  <span class="muted">{{ total }} shown</span>
+</form>
+{% if grouped %}
+{% for table, items in grouped.items() %}
+<section class="card findings">
+  <h2>{{ table or 'Database' }}<span class="muted small-note">{{ items|length }}</span></h2>
+  <ul>{% for item in items %}{% include "ferry/_finding.html" %}{% endfor %}</ul>
+</section>
+{% endfor %}
+{% else %}
+<div class="empty"><p class="empty-title">Nothing to show</p><p>{% if severity or category %}No finding matches the filter.{% else %}No problems found.{% endif %}</p></div>
+{% endif %}
+{% endblock %}

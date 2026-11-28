@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, csrf, head %}
+{% block title %}{{ plan.name }}{% endblock %}
+{% block head %}<script src="/static/ferry/ferry.js" defer></script>{% endblock %}
+{% block content %}
+{% set badge %}<span class="pill pill-{{ plan.status }}">{{ plan.status|capitalize }}</span>{% endset %}
+{% call head('view', plan.name, ('Creates the tables in ' if plan.mode == 'mirror' else 'Loads into the existing tables of ') ~ target.name ~ ' (' ~ engines[target.engine] ~ ') from ' ~ source.name ~ ' (' ~ engines[source.engine] ~ ')', badge) %}
+  <a class="button ghost" href="/ferry/databases/{{ source.id }}" title="Explore the source">{{ icon('view') }}{{ source.name }}</a>
+  <a class="button ghost" href="/ferry/databases/{{ target.id }}" title="Explore the target">{{ icon('view') }}{{ target.name }}</a>
+  <a class="button ghost" href="/t/fy_plans/{{ plan.id }}" title="Options and notes of the plan">{{ icon('record') }}Plan record</a>
+{% endcall %}
+
+<nav class="tabs" aria-label="Plan">
+  {% set copied = pts|selectattr('action', 'equalto', 'copy')|list %}
+  <a href="?tab=tables" {% if tab == 'tables' %}aria-current="page"{% endif %}>1 · Tables <span class="count">{{ copied|length }}/{{ pts|length }}</span></a>
+  <a href="?tab=columns" {% if tab == 'columns' %}aria-current="page"{% endif %}>2 · Columns {% if errors %}<span class="sev sev-critical">{{ errors }}</span>{% elif warnings %}<span class="sev sev-warning">{{ warnings }}</span>{% endif %}</a>
+  <a href="?tab=order" {% if tab == 'order' %}aria-current="page"{% endif %}>3 · Order</a>
+  <a href="?tab=run" {% if tab == 'run' %}aria-current="page"{% endif %}>4 · Run</a>
+</nav>
+
+{% if tab == 'tables' %}
+<div class="table-wrap">
+<table class="data plan-tables">
+  <thead><tr><th>Source</th><th></th><th>Target</th><th>Match</th><th>Action</th>{% if plan.mode == 'existing' %}<th title="Delete the rows already in the target first">Clear</th>{% endif %}<th>Reviewed</th><th>Checks</th></tr></thead>
+  <tbody>
+  {% for pt in pts %}
+  {% set checks_here = by_table.get(pt.target_name if plan.mode == 'mirror' else tables.get(pt.target_table_id, ''), []) %}
+  <tr class="{{ 'skipped' if pt.action == 'skip' }}">
+    <td><strong>{{ tables.get(pt.source_table_id, '—') }}</strong></td>
+    <td class="arrow">{{ icon('chevron') }}</td>
+    <td>
+      <form hx-post="/ferry/plans/{{ plan.id }}/tables/{{ pt.id }}" hx-trigger="change" hx-swap="none" data-keep-scroll>
+        {% if plan.mode == 'existing' %}
+        <select name="target_table_id" aria-label="Target table" {% if not editable %}disabled{% endif %}>
+          <option value="">Choose a table</option>
+          {% for x in targets %}<option value="{{ x.id }}" {% if x.id == pt.target_table_id %}selected{% endif %}>{{ x.name }}</option>{% endfor %}
+        </select>
+        {% else %}
+        <input name="target_name" value="{{ pt.target_name }}" aria-label="Name in the target" {% if not editable %}disabled{% endif %}>
+        {% endif %}
+      </form>
+    </td>
+    <td>{% if pt.confidence >= 100 %}<span class="pill pill-on">Same name</span>{% elif pt.confidence >= 75 %}<span class="pill pill-pending" title="Similar names: check it">{{ pt.confidence }} %</span>{% elif pt.target_table_id or plan.mode == 'mirror' %}<span class="pill">Manual</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td><form hx-post="/ferry/plans/{{ plan.id }}/tables/{{ pt.id }}" hx-trigger="change" hx-swap="none" data-keep-scroll>
+      <select name="action" aria-label="Action" {% if not editable %}disabled{% endif %}><option value="copy" {% if pt.action == 'copy' %}selected{% endif %}>Copy</option><option value="skip" {% if pt.action == 'skip' %}selected{% endif %}>Skip</option></select></form></td>
+    {% if plan.mode == 'existing' %}
+    <td><form hx-post="/ferry/plans/{{ plan.id }}/tables/{{ pt.id }}" hx-trigger="change" hx-swap="none" data-keep-scroll><input type="hidden" name="has_clear_target" value="1">
+      <label class="switch"><input type="checkbox" name="clear_target" {% if pt.clear_target %}checked{% endif %} {% if not editable %}disabled{% endif %} aria-label="Clear the target table"><span></span></label></form></td>
+    {% endif %}
+    <td><form hx-post="/ferry/plans/{{ plan.id }}/tables/{{ pt.id }}" hx-trigger="change" hx-swap="none" data-keep-scroll><input type="hidden" name="has_reviewed" value="1">
+      <label class="switch"><input type="checkbox" name="reviewed" {% if pt.reviewed %}checked{% endif %} {% if not editable %}disabled{% endif %} aria-label="Reviewed"><span></span></label></form></td>
+    <td>{% if pt.action == 'copy' %}<a href="?tab=columns&table={{ pt.id }}" class="checks-link">
+      {% set e = checks_here|selectattr('level', 'equalto', 'error')|list|length %}{% set w = checks_here|selectattr('level', 'equalto', 'warning')|list|length %}
+      {% if e %}<span class="sev sev-critical">{{ e }}</span>{% endif %}{% if w %}<span class="sev sev-warning">{{ w }}</span>{% endif %}{% if not e and not w %}<span class="ok-mark">{{ icon('check') }}</span>{% endif %} Columns</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if unfed %}<p class="notice">Target tables nothing feeds: {% for x in unfed %}<code>{{ x.name }}</code> {% endfor %}. They stay as they are.</p>{% endif %}
+
+{% elif tab == 'columns' %}
+{% if not copied %}
+<div class="empty"><p class="empty-title">No table is copied</p><p>Set at least one table to Copy first.</p></div>
+{% else %}
+<div class="mapper">
+  <nav class="mapper-tables" aria-label="Tables">
+    {% for pt in copied %}
+    {% set checks_here = by_table.get(pt.target_name if plan.mode == 'mirror' else tables.get(pt.target_table_id, ''), []) %}
+    <a href="?tab=columns&table={{ pt.id }}" {% if current and pt.id == current.id %}aria-current="page"{% endif %}>
+      <span>{{ tables.get(pt.target_table_id) or pt.target_name }}</span>
+      {% set e = checks_here|selectattr('level', 'equalto', 'error')|list|length %}{% set w = checks_here|selectattr('level', 'equalto', 'warning')|list|length %}
+      <span>{% if e %}<span class="sev sev-critical">{{ e }}</span>{% elif w %}<span class="sev sev-warning">{{ w }}</span>{% else %}<span class="ok-mark">{{ icon('check') }}</span>{% endif %}</span>
+    </a>
+    {% endfor %}
+  </nav>
+  <section class="card mapper-body">
+    <h2>{{ tables.get(current.source_table_id) }} <span class="route-arrow">{{ icon('chevron') }}</span> {{ tables.get(current.target_table_id) or current.target_name }}</h2>
+    <table class="data compact columns-map">
+      <thead><tr>{% if plan.mode == 'existing' %}<th>Target column</th><th>Comes from</th>{% else %}<th>Source column</th><th>Name in the target</th>{% endif %}<th>Action</th><th>Value</th><th>Check</th></tr></thead>
+      <tbody>{% for line in lines %}{% include "ferry/_column.html" %}{% endfor %}</tbody>
+    </table>
+  </section>
+</div>
+{% endif %}
+
+{% elif tab == 'order' %}
+<div class="card">
+  <div class="row"><p class="muted grow">Tables load from top to bottom: parents before the tables that point at them. Ferry works this out from the relations; move a table only if you know better.</p>
+  {% if editable %}<form method="post" action="/ferry/plans/{{ plan.id }}/order">{{ csrf(web) }}<input type="hidden" name="recalculate" value="1"><button class="secondary">Recalculate</button></form>{% endif %}</div>
+  {% for cycle in cycles %}<p class="notice">Circular relations: {{ cycle|join(' → ') }}. {{ 'Their foreign keys are created after the data.' if plan.mode == 'mirror' else 'References inside the cycle are filled once every table is in.' }}</p>{% endfor %}
+  <ol class="order">
+    {% for pt in pts %}
+    {% set name = pt.target_name if plan.mode == 'mirror' else tables.get(pt.target_table_id, pt.target_name) %}
+    <li class="{{ 'skipped' if pt.action == 'skip' }}">
+      <span class="order-n">{{ loop.index }}</span>
+      {% if pt.action == 'copy' %}<span class="level" title="Dependency level">L{{ levels.get(name, 0) }}</span>{% else %}<span class="level">skip</span>{% endif %}
+      <strong>{{ name }}</strong><span class="muted">from {{ tables.get(pt.source_table_id, '') }}</span>
+      {% if editable %}
+      <form method="post" action="/ferry/plans/{{ plan.id }}/order" class="order-move">{{ csrf(web) }}<input type="hidden" name="table" value="{{ pt.id }}">
+        <button class="ghost small" name="direction" value="up" aria-label="Up" {% if loop.first %}disabled{% endif %}>↑</button>
+        <button class="ghost small" name="direction" value="down" aria-label="Down" {% if loop.last %}disabled{% endif %}>↓</button></form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</div>
+
+{% else %}
+<div class="columns">
+  <section class="card">
+    <h2>{{ icon('shield') }}Before running</h2>
+    {% if checks %}
+    <ul class="checks-list">
+      {% for c in checks %}
+      <li class="check-{{ c.level }}"><span class="sev sev-{{ 'critical' if c.level == 'error' else c.level }}">{{ c.level[:1]|upper }}</span>
+        <span>{% if c.table %}<strong>{{ c.table }}{% if c.column %}.{{ c.column }}{% endif %}</strong> {% endif %}{{ c.message }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="ok">{{ icon('check') }}Nothing to fix. The plan is ready.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>{{ icon('bolt') }}Run</h2>
+    <dl class="facts">
+      <dt>Mode</dt><dd>{{ 'Create the tables, then load them' if plan.mode == 'mirror' else 'Load into existing tables' }}</dd>
+      {% if plan.mode == 'mirror' %}<dt>Existing tables</dt><dd>{{ 'Dropped first' if plan.drop_existing else 'Refused: the run stops if a table exists' }}</dd>{% endif %}
+      {% if plan.mode == 'mirror' %}
+      <dt>Indexes</dt><dd>{{ 'After the data, faster' if plan.bulk else 'Before the data' }}</dd>
+      <dt>Unenforced relations</dt><dd>{{ 'Created as foreign keys' if plan.unenforced_keys else 'Index only' }}</dd>
+      {% else %}
+      <dt>Rows already there</dt><dd>{{ pts|selectattr('clear_target')|list|length }} tables cleared first</dd>
+      {% endif %}
+      <dt>Batches</dt><dd>{{ plan.batch_size|number }} rows</dd>
+    </dl>
+    <div class="row">
+      {% if can_start %}
+      <form method="post" action="/ferry/plans/{{ plan.id }}/run" data-confirm="Start the migration into {{ target.name }}? It runs in the background; you can follow it live.">{{ csrf(web) }}
+        <button class="primary" {% if errors or plan.status == 'running' %}disabled title="Fix the errors first"{% endif %}>{{ icon('bolt') }}Start the run</button></form>
+      {% endif %}
+      <a class="button secondary" href="/ferry/plans/{{ plan.id }}/package.zip" download>{{ icon('download') }}Package</a>
+      <form method="get" action="/ferry/plans/{{ plan.id }}/script.sql" class="row script-form">
+        <select name="engine" aria-label="Engine of the script">{% for e in dialects %}<option value="{{ e }}" {% if e == target.engine %}selected{% endif %}>{{ engines[e] }}</option>{% endfor %}</select>
+        <button class="ghost">SQL script</button></form>
+    </div>
+    <p class="help">The package runs the same plan on another server with <code>ferry run plan.json</code>, for networks Ferry cannot reach.</p>
+  </section>
+</div>
+<section class="card">
+  <h2>{{ icon('history') }}Runs</h2>
+  {% if history %}
+  <table class="data">
+    <thead><tr><th>Started</th><th>Status</th><th class="num">Tables</th><th class="num">Rows written</th><th class="num">Errors</th><th class="num">Seconds</th></tr></thead>
+    <tbody>{% for r in history %}<tr data-href="/ferry/runs/{{ r.id }}"><td><a href="/ferry/runs/{{ r.id }}">{{ r.started_at|display }}</a></td><td><span class="pill pill-{{ r.status }}">{{ r.status|capitalize }}</span></td>
+      <td class="num">{{ r.tables_done }}/{{ r.tables_total }}</td><td class="num">{{ (r.rows_written or 0)|number }}</td><td class="num">{{ r.errors }}</td><td class="num">{{ r.seconds or '' }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">Not run yet.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,45 @@
+{% from "macros.html" import icon, csrf, head %}
+{% set total = run.tables_total or 0 %}
+<div id="run" class="run" {% if live %}hx-get="/ferry/runs/{{ run.id }}/live" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  {% set badge %}<span class="pill pill-{{ run.status }}">{{ run.status|capitalize }}</span>{% endset %}
+  {% call head('record', plan.name, 'Run #' ~ run.id ~ ' · started ' ~ run.started_at|display ~ ' · ' ~ run.tables_done ~ ' of ' ~ total ~ ' tables · ' ~ (run.rows_written or 0)|number ~ ' rows written' ~ (' · ' ~ run.rows_failed|number ~ ' refused' if run.rows_failed else '') ~ (' · ' ~ run.seconds ~ ' s' if run.seconds else ''), badge, '#' ~ run.id) %}
+    <a class="button secondary" href="/ferry/runs/{{ run.id }}/log.txt" download title="The whole log, with who started it and from where at the top">{{ icon('download') }}Log</a>
+    <a class="button ghost" href="/ferry/plans/{{ plan.id }}?tab=run">{{ icon('view') }}Plan</a>
+    {% if can_stop %}<form method="post" action="/ferry/runs/{{ run.id }}/stop" data-confirm="Stop after the current batch? Tables already copied stay in the target.">{{ csrf(web) }}<button class="danger">Stop</button></form>{% endif %}
+  {% endcall %}
+  <div class="meter{{ ' live' if live }}">
+    <progress max="{{ [rows_total, 1]|max }}" value="{{ rows_done }}"></progress>
+    <span>{{ rows_done|number }} of {{ rows_total|number }} rows read{% if live %} · updating every second{% endif %}</span>
+  </div>
+  <div class="stats">
+    <div class="stat-card"><span>Tables</span><strong>{{ run.tables_done }}/{{ total }}</strong></div>
+    <div class="stat-card"><span>Rows written</span><strong>{{ (run.rows_written or 0)|number }}</strong></div>
+    <div class="stat-card"><span>Errors</span><strong class="{{ 'danger-text' if run.errors }}">{{ run.errors or 0 }}</strong></div>
+    <div class="stat-card"><span>Warnings</span><strong>{{ run.warnings or 0 }}</strong></div>
+  </div>
+  <div class="run-body">
+    <section class="card">
+      <h2>Tables</h2>
+      <ol class="run-tables">
+        {% for t in tables %}
+        <li class="rt rt-{{ t.status }}">
+          <span class="rt-icon">{% if t.status == 'done' %}{{ icon('check') }}{% elif t.status == 'failed' %}!{% elif t.status == 'running' %}<span class="spinner"></span>{% else %}{{ loop.index }}{% endif %}</span>
+          <span class="rt-name"><strong>{{ t.table_name }}</strong>{% if t.source_name != t.table_name %}<span class="muted">from {{ t.source_name }}</span>{% endif %}</span>
+          <span class="rt-rows num">{% if t.rows_source is not none %}{{ (t.rows_written or 0)|number }} / {{ t.rows_source|number }}{% endif %}{% if t.rows_failed %} <span class="danger-text">· {{ t.rows_failed|number }} refused</span>{% endif %}</span>
+          <span class="rt-time muted num">{{ '%.1f s'|format(t.seconds) if t.seconds is not none else '' }}</span>
+          {% if t.status == 'running' and t.rows_source %}<progress max="{{ t.rows_source }}" value="{{ t.rows_read or 0 }}"></progress>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+    <section class="card">
+      <h2>{{ icon('history') }}Log</h2>
+      <ol class="log">
+        {% for e in log %}
+        <li class="log-{{ e.level }}"><time>{{ e.created_at.strftime('%H:%M:%S') }}</time><span class="phase">{{ e.phase }}</span><span>{% if e.table_name %}<strong>{{ e.table_name }}</strong> {% endif %}{{ e.message }}</span></li>
+        {% else %}<li class="muted">Waiting for the first message…</li>{% endfor %}
+      </ol>
+      <a class="more" href="/t/fy_run_events?f.run_id={{ run.id }}">The whole log</a>
+    </section>
+  </div>
+</div>

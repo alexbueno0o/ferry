@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, head %}
+{% block title %}Ferry{% endblock %}
+{% block content %}
+{% call head('app', 'Ferry', 'Connect the source and the target, capture their structure, check their health, map one onto the other, then run it and watch every table arrive.') %}
+  <a class="button ghost" href="/ferry/doctor" title="Drivers and requirements of this server">{{ icon('shield') }}Requirements</a>
+  {% if web.access.can('fy_databases', 'C') %}<a class="button secondary" href="/t/fy_databases/new">{{ icon('plus') }}Database</a>{% endif %}
+  {% if web.access.can('fy_plans', 'C') %}<a class="button primary" href="/ferry/plans/new" data-shortcut="n">{{ icon('plus') }}Plan</a>{% endif %}
+{% endcall %}
+
+<ol class="flow" aria-label="Steps">
+  {% for name in flow %}
+  <li class="{{ 'done' if loop.index <= step else 'next' if loop.index == step + 1 else '' }}"><span class="flow-n">{{ loop.index }}</span>{{ name }}</li>
+  {% endfor %}
+</ol>
+
+<section>
+  <h2 class="section-title">Databases</h2>
+  {% if databases %}
+  <div class="tiles">
+    {% for d in databases %}
+    <a class="tile" href="/ferry/databases/{{ d.id }}" title="Explore {{ d.name }}">
+      <span class="engine engine-{{ d.engine }}">{{ engines[d.engine] }}</span>
+      <strong>{{ d.name }}</strong>
+      <span class="muted">{{ d.file_path.split('/')[-1].split('\\')[-1] if d.file_path else (d.host ~ ' · ' ~ d.database) }}</span>
+      <span class="tile-foot">{% if d.captured_at %}{{ d.table_count }} tables · captured {{ d.captured_at|ago }}{% else %}<span class="pill pill-pending">Not captured</span>{% endif %}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><p class="empty-title">No databases yet</p><p>Add the database you are moving from and the one you are moving to.</p></div>
+  {% endif %}
+</section>
+
+<div class="columns">
+  <section class="card">
+    <h2>Plans</h2>
+    {% if plans %}
+    <ul class="list">
+      {% for p in plans %}
+      <li><a href="/ferry/plans/{{ p.id }}"><strong>{{ p.name }}</strong><span class="muted">{{ names.get(p.source_id, '') }} → {{ names.get(p.target_id, '') }} · {{ 'creates the tables' if p.mode == 'mirror' else 'into existing tables' }}</span></a>
+        <span class="pill pill-{{ p.status }}">{{ p.status|capitalize }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">A plan says which tables and columns go where.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>{{ icon('history') }}Latest runs</h2>
+    {% if recent %}
+    <ul class="list">
+      {% for r in recent %}
+      <li><a href="/ferry/runs/{{ r.id }}"><strong>{{ plan_names.get(r.plan_id, '') }}</strong>
+        <span class="muted">{{ r.started_at|ago }} · {{ (r.rows_written or 0)|number }} rows{% if r.seconds %} · {{ r.seconds }} s{% endif %}</span></a>
+        <span class="pill pill-{{ r.status }}">{{ r.status|capitalize }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">Nothing has run yet.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

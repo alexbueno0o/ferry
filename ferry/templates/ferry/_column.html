@@ -1,0 +1,24 @@
+{% set m = line.map %}
+<tr id="pc-{{ m.id }}" class="{{ 'skipped' if m.action == 'skip' }}">
+  {% if plan.mode == 'existing' %}
+  <td><strong>{{ m.target_name }}</strong>{% if line.target %}<span class="type">{{ line.target.data_type }}{% if line.target.length %}({{ line.target.length }}){% endif %}{% if not line.target.nullable %} · required{% endif %}</span>{% endif %}</td>
+  <td><form hx-post="/ferry/plans/{{ plan.id }}/columns/{{ m.id }}" hx-trigger="change" hx-target="#pc-{{ m.id }}" hx-swap="outerHTML">
+    <select name="source_column_id" aria-label="Source column for {{ m.target_name }}" {% if not editable %}disabled{% endif %}>
+      <option value="">—</option>
+      {% for c in source_cols %}<option value="{{ c.id }}" {% if c.id == m.source_column_id %}selected{% endif %}>{{ c.name }} · {{ c.data_type }}{% if c.length %}({{ c.length }}){% endif %}</option>{% endfor %}
+    </select>{% if m.confidence and m.confidence < 100 and m.action == 'copy' %}<span class="pill pill-pending" title="Matched by {{ 'relation or key' if m.confidence in (90, 95) else 'similar name' }}">{{ m.confidence }} %</span>{% endif %}</form></td>
+  {% else %}
+  <td><strong>{{ line.source.name if line.source else m.target_name }}</strong>{% if line.source %}<span class="type">{{ line.source.data_type }}{% if line.source.length %}({{ line.source.length }}){% endif %}</span>{% endif %}</td>
+  <td><form hx-post="/ferry/plans/{{ plan.id }}/columns/{{ m.id }}" hx-trigger="change" hx-target="#pc-{{ m.id }}" hx-swap="outerHTML">
+    <input name="target_name" value="{{ m.target_name }}" aria-label="Name in the target" {% if not editable %}disabled{% endif %}></form></td>
+  {% endif %}
+  <td><form hx-post="/ferry/plans/{{ plan.id }}/columns/{{ m.id }}" hx-trigger="change" hx-target="#pc-{{ m.id }}" hx-swap="outerHTML">
+    <select name="action" aria-label="Action" {% if not editable %}disabled{% endif %}>
+      <option value="copy" {% if m.action == 'copy' %}selected{% endif %}>Copy</option>
+      {% if plan.mode == 'existing' %}<option value="constant" {% if m.action == 'constant' %}selected{% endif %}>Constant</option>{% endif %}
+      <option value="skip" {% if m.action == 'skip' %}selected{% endif %}>Skip</option>
+    </select></form></td>
+  <td>{% if m.action == 'constant' %}<form hx-post="/ferry/plans/{{ plan.id }}/columns/{{ m.id }}" hx-trigger="change" hx-target="#pc-{{ m.id }}" hx-swap="outerHTML">
+    <input name="constant" value="{{ m.constant or '' }}" placeholder="Value for every row" aria-label="Constant value" {% if not editable %}disabled{% endif %}></form>{% endif %}</td>
+  <td>{% if line.risk %}<span class="risk risk-{{ line.risk.level }}" title="{{ line.risk.message }}">{{ line.risk.message }}</span>{% endif %}</td>
+</tr>

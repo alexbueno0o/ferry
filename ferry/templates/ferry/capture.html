@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, csrf, head %}
+{% block title %}Capture {{ db.name }}{% endblock %}
+{% block head %}<script src="/static/ferry/ferry.js" defer></script>{% endblock %}
+{% block content %}
+{% call head('action', 'Capture', 'Read the structure of ' ~ db.name ~ '. Tables you leave out are not even opened, which matters when one of them crashes the driver.') %}
+  <a class="button ghost" href="/ferry/databases/{{ db.id }}" data-shortcut="back">{{ icon('left') }}Back</a>
+  {% if names %}<button type="submit" form="capture-form" class="primary">{{ icon('download') }}Read the structure</button>{% endif %}
+{% endcall %}
+<div class="narrow">
+{% if problem %}
+<div class="notice notice-error"><strong>Ferry cannot open this database.</strong> {{ problem }}</div>
+<p><a class="button secondary" href="/t/fy_databases/{{ db.id }}">Check the connection</a> <a class="button ghost" href="/ferry/doctor">Requirements</a></p>
+{% elif not names %}
+<div class="empty"><p class="empty-title">The database has no tables</p><p>Capturing it records an empty structure, which is fine for a target.</p>
+  <form method="post">{{ csrf(web) }}<input type="hidden" name="every" value="1"><button class="primary">Capture the empty database</button></form></div>
+{% else %}
+<form method="post" class="card" data-picker id="capture-form">
+  {{ csrf(web) }}
+  <div class="picker-head">
+    <label class="search">{{ icon('search') }}<input type="search" placeholder="Filter {{ names|length }} tables" data-picker-filter aria-label="Filter tables"></label>
+    <label class="toggle"><input type="checkbox" data-picker-all checked><span>All</span></label>
+    <span class="muted" data-picker-count>{{ names|length }} selected</span>
+  </div>
+  <ul class="picker">
+    {% for n in names %}<li><label><input type="checkbox" name="table" value="{{ n }}" checked><span>{{ n }}</span>{% if n in known %}<span class="pill">Captured</span>{% else %}<span class="pill pill-pending">New</span>{% endif %}</label></li>{% endfor %}
+  </ul>
+  <p class="help">Reading row counts takes a moment on large databases.</p>
+</form>
+{% endif %}
+</div>
+{% endblock %}

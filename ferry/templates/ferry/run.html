@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}Run #{{ run.id }} · {{ plan.name }}{% endblock %}
+{% block content %}
+{% include "ferry/_run.html" %}
+{% endblock %}

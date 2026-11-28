@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, csrf, head %}
+{% block title %}New plan{% endblock %}
+{% block content %}
+{% call head('new', 'New plan', 'Ferry matches tables and columns by name, by keys and by relations. You review what it found next.') %}
+  <a class="button ghost" href="/ferry" data-shortcut="back">{{ icon('left') }}Back</a>
+  {% if databases|length >= 2 %}<button type="submit" form="plan-form" class="primary">{{ icon('check') }}Create and match</button>{% endif %}
+{% endcall %}
+<div class="narrow">
+{% if databases|length < 2 %}
+<div class="empty"><p class="empty-title">Two databases are needed</p><p><a href="/t/fy_databases/new">Add a database</a> and capture its structure.</p></div>
+{% else %}
+<form method="post" class="card" id="plan-form">
+  {{ csrf(web) }}
+  <div class="fields">
+    <div class="field wide{% if errors.name %} has-error{% endif %}"><label for="name">Name<span class="req">*</span></label>
+      <input id="name" name="name" value="{{ values.name or '' }}" required autofocus placeholder="Orders to the new model">
+      {% if errors.name %}<p class="error">{{ errors.name }}</p>{% endif %}</div>
+    {% for side, label in [('source_id', 'Source'), ('target_id', 'Target')] %}
+    <div class="field{% if errors[side] %} has-error{% endif %}"><label for="{{ side }}">{{ label }}<span class="req">*</span></label>
+      <select id="{{ side }}" name="{{ side }}">
+        {% for d in databases %}<option value="{{ d.id }}" {% if values[side]|string == d.id|string or (not values[side] and ((side == 'source_id' and loop.first) or (side == 'target_id' and loop.index == 2))) %}selected{% endif %}>{{ d.name }} · {{ engines[d.engine] }}{{ '' if d.captured_at else ' · not captured' }}</option>{% endfor %}
+      </select>
+      {% if errors[side] %}<p class="error">{{ errors[side] }}</p>{% endif %}</div>
+    {% endfor %}
+  </div>
+  <fieldset class="modes">
+    <legend>The target</legend>
+    <label class="option"><input type="radio" name="mode" value="mirror" {% if values.mode != 'existing' %}checked{% endif %}><span><strong>Create the tables</strong>
+      <span class="muted">The source as it is, in the target engine. You can rename tables and columns or leave some out.</span></span></label>
+    <label class="option"><input type="radio" name="mode" value="existing" {% if values.mode == 'existing' %}checked{% endif %}><span><strong>Load into existing tables</strong>
+      <span class="muted">The target already has its schema, captured in Ferry. You map each source table and column onto it.</span></span></label>
+  </fieldset>
+  <div class="field"><label for="notes">Notes</label><textarea id="notes" name="notes" rows="2" data-autosize>{{ values.notes or '' }}</textarea></div>
+</form>
+{% endif %}
+</div>
+{% endblock %}
